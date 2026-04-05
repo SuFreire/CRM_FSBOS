@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FSBOS CRM</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        :root {
+            --p: #1a5f7a; --pd: #134a5e; --a: #e67e22;
+            --bg: #f0f4f8; --success: #2e7d32; --warn: #f57c00;
+            --danger: #c62828; --info: #1565c0;
+        }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; font-size: 13px; color: #2c3e50; }
+
+        /* ── HEADER ── */
+        .header {
+            background: linear-gradient(135deg, var(--p) 0%, var(--pd) 100%);
+            color: white; padding: 0 20px; display: flex;
+            justify-content: space-between; align-items: center;
+            position: sticky; top: 0; z-index: 100;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.25); height: 58px; flex-wrap: wrap;
+        }
+        .header h2 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+        .header h2 small { font-size: 0.72rem; opacity: 0.7; font-weight: 400; }
+        .toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+        /* ── BUTTONS ── */
+        .btn {
+            padding: 7px 13px; border-radius: 6px; border: none; cursor: pointer;
+            font-weight: 600; display: inline-flex; align-items: center; gap: 6px;
+            font-size: 0.75rem; color: white; transition: all 0.15s; white-space: nowrap;
+        }
+        .btn:hover { filter: brightness(1.12); transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        .btn:active { transform: translateY(0); filter: brightness(0.95); }
+        .btn-import { background: var(--a); }
+        .btn-add    { background: var(--info); }
+        .btn-export { background: var(--success); }
+        .btn-delete { background: var(--danger); }
+        .btn-clear  { background: #455a64; }
+        .btn-save   { background: var(--success); }
+        .btn-cancel { background: #78909c; }
+        .btn-orange { background: #f39c12; }
+
+        /* ── FILTER BAR ── */
+        .filter-bar {
+            background: white; padding: 10px 20px; display: flex;
+            gap: 10px; align-items: center; flex-wrap: wrap;
+            border-bottom: 1px solid #e0e0e0;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .search-box {
+            display: flex; align-items: center; gap: 8px; background: #f5f7fa;
+            border: 1.5px solid #ddd; border-radius: 20px; padding: 6px 14px;
+            flex: 1; min-width: 200px; max-width: 340px; transition: border-color 0.2s;
+        }
+        .search-box:focus-within { border-color: var(--p); }
+        .search-box input { border: none; background: transparent; outline: none; font-size: 13px; width: 100%; }
+        .search-box i { color: #aaa; font-size: 12px; }
+
+        .pills { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+        .pill {
+            padding: 4px 11px; border-radius: 20px; border: 2px solid transparent;
+            cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.15s;
+            background: #f0f0f0; color: #666; user-select: none;
+        }
+        .pill:hover { transform: translateY(-1px); }
+        .pill-all.active       { background: #455a64; color: white; border-color: #455a64; }
+        .pill-sim.active       { background: var(--success); color: white; border-color: var(--success); }
+        .pill-mensagem.active  { background: var(--warn); color: white; border-color: var(--warn); }
+        .pill-interessado.active { background: var(--info); color: white; border-color: var(--info); }
+        .pill-pendente.active  { background: #f9a825; color: white; border-color: #f9a825; }
+        .pill-nao.active       { background: var(--danger); color: white; border-color: var(--danger); }
+
+        .sort-select {
+            padding: 6px 10px; border-radius: 20px; border: 1.5px solid #ddd;
+            font-size: 12px; background: #f5f7fa; color: #555; cursor: pointer;
+        }
+
+        /* ── CONTAINER ── */
+        .container { padding: 14px 18px; }
+
+        /* ── STATS ── */
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; }
+        .stat-card {
+            background: white; padding: 12px 16px; border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.07); display: flex;
+            align-items: center; gap: 10px; border-left: 4px solid #ddd;
+            transition: transform 0.15s;
+        }
+        .stat-card:hover { transform: translateY(-2px); }
+        .stat-icon { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 15px; color: white; flex-shrink: 0; }
+        .stat-value { font-size: 1.35rem; font-weight: 700; line-height: 1; }
+        .stat-label { font-size: 10px; color: #999; text-transform: uppercase; margin-top: 2px; }
+        .s-total    { border-left-color: var(--p); }   .s-total .stat-icon    { background: var(--p); }   .s-total .stat-value    { color: var(--p); }
+        .s-sim      { border-left-color: var(--success); } .s-sim .stat-icon  { background: var(--success); } .s-sim .stat-value  { color: var(--success); }
+        .s-msg      { border-left-color: var(--warn); }  .s-msg .stat-icon    { background: var(--warn); }  .s-msg .stat-value    { color: var(--warn); }
+        .s-inter    { border-left-color: var(--info); }  .s-inter .stat-icon  { background: var(--info); }  .s-inter .stat-value  { color: var(--info); }
+        .s-pend     { border-left-color: #f9a825; }      .s-pend .stat-icon   { background: #f9a825; }      .s-pend .stat-value   { color: #f9a825; }
+
+        /* ── TABLE ── */
+        .table-wrap { background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,0.08); }
+        .table-info-bar {
+            padding: 10px 16px; display: flex; justify-content: space-between;
+            align-items: center; border-bottom: 1px solid #f0f0f0; font-size: 12px; color: #888;
+        }
+        .table-scroll { overflow: auto; max-height: calc(100vh - 370px); }
+        table { width: 100%; border-collapse: collapse; min-width: 1080px; }
+        th {
+            background: #f8fafb; padding: 10px 12px; text-align: left;
+            border-bottom: 2px solid #eee; position: sticky; top: 0; z-index: 10;
+            font-size: 10px; text-transform: uppercase; color: #777; letter-spacing: 0.4px;
+            cursor: pointer; user-select: none; white-space: nowrap;
+        }
+        th:hover { background: #edf1f5; }
+        th.no-sort { cursor: default; }
+        th.no-sort:hover { background: #f8fafb; }
+        .sort-arrow { margin-left: 4px; opacity: 0.35; }
+        td {
+            padding: 9px 12px; border-bottom: 1px solid #f5f5f5; overflow: hidden;
+            text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+        }
+        tr:hover td { background: rgba(26,95,122,0.03); }
+        tr:last-child td { border-bottom: none; }
+
+        .row-sim         { border-left: 4px solid #2e7d32; }
+        .row-mensagem    { border-left: 4px solid #f57c00; }
+        .row-pendente    { border-left: 4px solid #fbc02d; }
+        .row-nao         { border-left: 4px solid #d32f2f; }
+        .row-interessado { border-left: 4px solid #2196f3; }
+
+        /* ── BADGES ── */
+        .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+        .badge-sim         { background: #e8f5e9; color: #2e7d32; }
+        .badge-mensagem    { background: #fff3e0; color: #e65100; }
+        .badge-nao         { background: #ffebee; color: #c62828; }
+        .badge-pendente    { background: #fff8e1; color: #f57c00; }
+        .badge-interessado { background: #e3f2fd; color: #1565c0; }
+
+        .tipo-tag { background: #e8eaf6; color: #3949ab; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; display: inline-block; }
+        .price { font-weight: 700; color: #2e7d32; }
+
+        .status-sel { padding: 4px 6px; border-radius: 4px; border: 1px solid #e0e0e0; font-size: 11px; background: white; cursor: pointer; max-width: 130px; }
+
+        /* ── ROW ACTIONS ── */
+        .row-actions { display: flex; gap: 4px; justify-content: center; }
+        .row-btn { width: 28px; height: 28px; border-radius: 5px; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: white; transition: all 0.15s; }
+        .row-btn:hover { transform: scale(1.12); }
+
+        /* ── PAGINATION ── */
+        .pager { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 10px; border-top: 1px solid #eee; flex-wrap: wrap; }
+        .pg-btn { padding: 5px 10px; border-radius: 5px; border: 1px solid #ddd; background: white; cursor: pointer; font-size: 12px; color: #555; transition: all 0.15s; }
+        .pg-btn:hover:not(:disabled) { background: var(--p); color: white; border-color: var(--p); }
+        .pg-btn.active { background: var(--p); color: white; border-color: var(--p); font-weight: 700; }
+        .pg-btn:disabled { opacity: 0.35; cursor: default; }
+
+        /* ── MODAL ── */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; justify-content: center; align-items: center; backdrop-filter: blur(2px); }
+        .modal-box {
+            background: white; border-radius: 12px; width: 95%; max-width: 880px;
+            padding: 22px; max-height: 92vh; overflow-y: auto;
+            animation: popIn 0.2s ease;
+        }
+        @keyframes popIn { from { transform: translateY(-18px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 12px; margin-bottom: 18px; }
+        .modal-header h2 { margin: 0; color: var(--p); font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+        .modal-actions { display: flex; gap: 7px; }
+
+        /* ── FORM ── */
+        .fg { margin-bottom: 14px; }
+        .fg label { display: block; font-size: 10px; color: #888; text-transform: uppercase; font-weight: 700; letter-spacing: 0.4px; margin-bottom: 5px; }
+        .fg input, .fg select, .fg textarea {
+            width: 100%; padding: 8px 11px; border-radius: 6px; border: 1.5px solid #e0e0e0;
+            font-family: inherit; font-size: 13px; transition: border-color 0.15s; color: #2c3e50; background: white;
+        }
+        .fg input:focus, .fg select:focus, .fg textarea:focus { outline: none; border-color: var(--p); box-shadow: 0 0 0 3px rgba(26,95,122,0.1); }
+        .fg textarea { resize: vertical; min-height: 75px; }
+        .fg input.req { border-left: 3px solid var(--a); }
+        .form-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 600px) { .form-2 { grid-template-columns: 1fr; } }
+
+        /* ── DETAIL VIEW ── */
+        .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-bottom: 14px; }
+        .detail-box { border: 1px solid #eee; padding: 11px; border-radius: 8px; background: #fafbfc; word-break: break-word; }
+        .dlabel { font-size: 10px; color: #999; text-transform: uppercase; font-weight: 700; display: block; margin-bottom: 4px; }
+        .sec-title { background: #e3f2fd; color: #1565c0; padding: 7px 12px; font-weight: 700; margin: 14px 0 10px 0; border-radius: 6px; display: flex; align-items: center; gap: 7px; font-size: 12px; }
+        .quick-btns { display: flex; gap: 7px; flex-wrap: wrap; }
+
+        /* ── TOAST ── */
+        #toasts { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
+        .toast { padding: 11px 16px; border-radius: 8px; color: white; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.22); animation: tIn 0.28s ease, tOut 0.28s ease 2.7s forwards; max-width: 300px; }
+        @keyframes tIn  { from { transform: translateX(60px); opacity:0; } to { opacity:1; } }
+        @keyframes tOut { from { opacity:1; } to { opacity:0; transform: translateX(20px); } }
+        .toast-success { background: #2e7d32; }
+        .toast-error   { background: #c62828; }
+        .toast-info    { background: #1565c0; }
+        .toast-warning { background: #e65100; }
+
+        /* ── EMPTY STATE ── */
+        .empty { text-align: center; padding: 55px 20px; color: #bbb; }
+        .empty i { font-size: 52px; margin-bottom: 14px; opacity: 0.35; display: block; }
+        .empty h3 { color: #aaa; font-weight: 400; margin: 0 0 6px; }
+        .empty p { font-size: 12px; margin: 0; }
+
+        /* ── MISC ── */
+        a { color: var(--p); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        #importStatus { margin-bottom: 10px; }
+        .alert-box { background: #ffebee; color: #c62828; padding: 10px 14px; border-radius: 6px; border-left: 4px solid #c62828; font-size: 13px; }
+    </style>
+</head>
+<body>
+
+<div id="toasts"></div>
+
+<!-- ── HEADER ── -->
+<div class="header">
+    <h2>🏢 FSBOS CRM <small>Feiras · Stands · BOCs · Oportunidades</small></h2>
+    <div class="toolbar">
+        <label class="btn btn-import" title="Importar ficheiro Excel ou CSV">
+            <i class="fas fa-file-upload"></i> IMPORTAR
+            <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none">
+        </label>
+        <button class="btn btn-add"    onclick="showAddModal()"><i class="fas fa-plus"></i> NOVO</button>
+        <button class="btn btn-export" onclick="exportExcel()"><i class="fas fa-file-excel"></i> EXPORTAR</button>
+        <button class="btn btn-delete" onclick="deleteSelected()"><i class="fas fa-trash-alt"></i> APAGAR</button>
+        <button class="btn btn-clear"  onclick="clearAll()"><i class="fas fa-eraser"></i> LIMPAR</button>
+    </div>
+</div>
+
+<!-- ── FILTER BAR ── -->
+<div class="filter-bar">
+    <div class="search-box">
+        <i class="fas fa-search"></i>
+        <input type="text" id="searchInput" placeholder="Pesquisar nome, morada, contato…" oninput="applyFilters()">
+    </div>
+    <div class="pills" id="pills">
+        <span class="pill pill-all active"         data-f="ALL"         onclick="setFilter(this)">Todos</span>
+        <span class="pill pill-sim"                data-f="SIM"         onclick="setFilter(this)">✅ Contactado</span>
+        <span class="pill pill-mensagem"           data-f="MENSAGEM"    onclick="setFilter(this)">📧 Mensagem</span>
+        <span class="pill pill-interessado"        data-f="INTERESSADO" onclick="setFilter(this)">⭐ Interessado</span>
+        <span class="pill pill-pendente"           data-f="PENDENTE"    onclick="setFilter(this)">⏰ Pendente</span>
+        <span class="pill pill-nao"                data-f="NÃO"         onclick="setFilter(this)">❌ Não</span>
+    </div>
+    <select class="sort-select" id="sortSel" onchange="applyFilters()">
+        <option value="">Ordenar…</option>
+        <option value="nome_asc">Nome A→Z</option>
+        <option value="nome_desc">Nome Z→A</option>
+        <option value="preco_asc">Preço ↑</option>
+        <option value="preco_desc">Preço ↓</option>
+        <option value="data_asc">Data ↑</option>
+        <option value="data_desc">Data ↓</option>
+    </select>
+</div>
+
+<!-- ── MAIN ── -->
+<div class="container">
+    <div id="importStatus"></div>
+    <div class="stats" id="stats"></div>
+
+    <div class="table-wrap">
+        <div class="table-info-bar">
+            <span id="tInfo">—</span>
+            <span id="selInfo" style="color:var(--info);font-weight:600;display:none"></span>
+        </div>
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="no-sort" style="width:40px"><input type="checkbox" id="chkAll" onchange="toggleAll(this)"></th>
+                        <th style="width:170px" onclick="clickSort('nome')">Nome / Entidade <span class="sort-arrow" id="sa-nome"></span></th>
+                        <th style="width:175px" onclick="clickSort('morada')">Morada <span class="sort-arrow" id="sa-morada"></span></th>
+                        <th style="width:100px" onclick="clickSort('preco')">Preço (€) <span class="sort-arrow" id="sa-preco"></span></th>
+                        <th style="width:110px" class="no-sort">Contato</th>
+                        <th style="width:110px" onclick="clickSort('tipologia')">Tipologia <span class="sort-arrow" id="sa-tipologia"></span></th>
+                        <th style="width:100px" onclick="clickSort('dataEntrada')">Data Entrada <span class="sort-arrow" id="sa-dataEntrada"></span></th>
+                        <th style="width:140px" class="no-sort">Status</th>
+                        <th style="width:75px"  class="no-sort">Link</th>
+                        <th style="width:68px; text-align:center" class="no-sort">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="tBody"></tbody>
+            </table>
+        </div>
+        <div class="pager" id="pager"></div>
+    </div>
+</div>
+
+<!-- ── MODAL VIEW/EDIT ── -->
+<div id="modal" class="modal" onclick="bgClose(event,'modal')">
+    <div class="modal-box" id="mBody"></div>
+</div>
+
+<!-- ── MODAL ADD ── -->
+<div id="addModal" class="modal" onclick="bgClose(event,'addModal')">
+    <div class="modal-box" style="max-width:740px">
+        <div class="modal-header">
+            <h2><i class="fas fa-user-plus"></i> Novo Cliente</h2>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="closeModal('addModal')"><i class="fas fa-times"></i> Cancelar</button>
+                <button class="btn btn-save"   onclick="addNewCliente()"><i class="fas fa-save"></i> Guardar</button>
+            </div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Nome / Entidade *</label><input type="text" id="nNome" class="req" placeholder="Ex: Maria Silva"></div>
+            <div class="fg"><label>Morada</label><input type="text" id="nMorada" placeholder="Ex: Rua Exemplo, 123, Lisboa"></div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Preço (€)</label><input type="text" id="nPreco" placeholder="Ex: 250000"></div>
+            <div class="fg"><label>Contato</label><input type="text" id="nContato" placeholder="Ex: 912 345 678"></div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Tipologia</label><input type="text" id="nTipo" placeholder="Ex: T2, Moradia T3, Ap T1"></div>
+            <div class="fg"><label>Data de Entrada</label><input type="date" id="nData"></div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Link do Anúncio</label><input type="url" id="nLink" placeholder="https://…"></div>
+            <div class="fg"><label>Status Contactado</label>
+                <select id="nStatus">
+                    <option value="NÃO">❌ NÃO</option>
+                    <option value="PENDENTE">⏰ PENDENTE</option>
+                    <option value="MENSAGEM">📧 MENSAGEM ENVIADA</option>
+                    <option value="SIM">✅ SIM</option>
+                    <option value="INTERESSADO">⭐ INTERESSADO</option>
+                </select>
+            </div>
+        </div>
+        <div class="fg"><label>Observações</label><textarea id="nObs" placeholder="Observações relevantes…"></textarea></div>
+    </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  DATA & STATE
+// ═══════════════════════════════════════════
+let db = JSON.parse(localStorage.getItem('fsbos_crm_v6') || '[]');
+
+// Migrate from old key
+(function migrate() {
+    const old = localStorage.getItem('fsbos_crm_v5');
+    if (old && db.length === 0) {
+        try { db = JSON.parse(old); } catch(e) {}
+    }
+    db.forEach(p => { p.contactado = normStatus(p.contactado); });
+    save();
+})();
+
+let selectedIds  = new Set();
+let currentFilter = 'ALL';
+let currentPage   = 1;
+const PAGE_SIZE   = 25;
+let filteredData  = [];
+let sortField     = '';
+let sortDir       = 'asc';
+
+function save() { localStorage.setItem('fsbos_crm_v6', JSON.stringify(db)); }
+function uid()  { return Date.now().toString(36) + Math.random().toString(36).substr(2,5); }
+
+// ═══════════════════════════════════════════
+//  STATUS HELPERS
+// ═══════════════════════════════════════════
+function normStatus(v) {
+    const s = String(v || '').toUpperCase().trim();
+    if (s === 'SIM' || s === 'CONTACTADO' || s === 'CONTACTADA') return 'SIM';
+    if (s === 'MENSAGEM' || s === 'MENSAGEM ENVIADA') return 'MENSAGEM';
+    if (s === 'INTERESSADO' || s === 'INTERESSADA') return 'INTERESSADO';
+    if (s === 'PENDENTE') return 'PENDENTE';
+    return 'NÃO';
+}
+
+function rowClass(s) {
+    return { SIM:'row-sim', MENSAGEM:'row-mensagem', PENDENTE:'row-pendente', INTERESSADO:'row-interessado' }[s] || 'row-nao';
+}
+
+function badge(s) {
+    const map = {
+        SIM:         `<span class="badge badge-sim"><i class="fas fa-check"></i> CONTACTADO</span>`,
+        MENSAGEM:    `<span class="badge badge-mensagem"><i class="fas fa-envelope"></i> MENSAGEM</span>`,
+        INTERESSADO: `<span class="badge badge-interessado"><i class="fas fa-star"></i> INTERESSADO</span>`,
+        PENDENTE:    `<span class="badge badge-pendente"><i class="fas fa-clock"></i> PENDENTE</span>`,
+    };
+    return map[s] || `<span class="badge badge-nao"><i class="fas fa-times"></i> NÃO</span>`;
+}
+
+// ═══════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════
+function toast(msg, type = 'success') {
+    const icons = { success:'fa-check-circle', error:'fa-times-circle', info:'fa-info-circle', warning:'fa-exclamation-triangle' };
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.innerHTML = `<i class="fas ${icons[type]||icons.success}"></i> ${msg}`;
+    document.getElementById('toasts').appendChild(el);
+    setTimeout(() => el.remove(), 3200);
+}
+
+// ═══════════════════════════════════════════
+//  FILTER & SORT
+// ═══════════════════════════════════════════
+function setFilter(el) {
+    document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+    currentFilter = el.dataset.f;
+    currentPage = 1;
+    applyFilters();
+}
+
+function applyFilters() {
+    const q = document.getElementById('searchInput').value.toLowerCase().trim();
+    const sv = document.getElementById('sortSel').value;
+
+    filteredData = db.filter(p => {
+        if (currentFilter !== 'ALL' && p.contactado !== currentFilter) return false;
+        if (q) {
+            const hay = [p.nome, p.morada, p.contato, p.tipologia, p.observacoes].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    if (sv) {
+        const [f, d] = sv.split('_');
+        const key = f === 'data' ? 'dataEntrada' : f;
+        filteredData.sort((a, b) => {
+            let va = a[key] || '', vb = b[key] || '';
+            if (key === 'preco') {
+                va = parseFloat(String(va).replace(/[^\d.]/g,'')) || 0;
+                vb = parseFloat(String(vb).replace(/[^\d.]/g,'')) || 0;
+                return d === 'asc' ? va - vb : vb - va;
+            }
+            const r = String(va).localeCompare(String(vb), 'pt');
+            return d === 'asc' ? r : -r;
+        });
+    }
+
+    render();
+}
+
+function clickSort(f) {
+    const sel = document.getElementById('sortSel');
+    const key = f === 'dataEntrada' ? 'data' : f;
+    const isAsc = sel.value === `${key}_asc`;
+    sel.value = `${key}_${isAsc ? 'desc' : 'asc'}`;
+    applyFilters();
+    // Update arrow indicators
+    document.querySelectorAll('.sort-arrow').forEach(a => a.textContent = '');
+    const arrowEl = document.getElementById(`sa-${f}`);
+    if (arrowEl) arrowEl.textContent = isAsc ? ' ↓' : ' ↑';
+}
+
+// ═══════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════
+function render() {
+    const total = db.length;
+    const cSIM  = db.filter(p => p.contactado === 'SIM').length;
+    const cMsg  = db.filter(p => p.contactado === 'MENSAGEM').length;
+    const cInt  = db.filter(p => p.contactado === 'INTERESSADO').length;
+    const cPend = db.filter(p => p.contactado === 'PENDENTE').length;
+
+    document.getElementById('stats').innerHTML = total === 0 ? '' : `
+        <div class="stat-card s-total"><div class="stat-icon"><i class="fas fa-users"></i></div><div><div class="stat-value">${total}</div><div class="stat-label">Total</div></div></div>
+        <div class="stat-card s-sim">  <div class="stat-icon"><i class="fas fa-check-circle"></i></div><div><div class="stat-value">${cSIM}</div><div class="stat-label">Contactados</div></div></div>
+        <div class="stat-card s-msg">  <div class="stat-icon"><i class="fas fa-envelope"></i></div><div><div class="stat-value">${cMsg}</div><div class="stat-label">Mensagem</div></div></div>
+        <div class="stat-card s-inter"><div class="stat-icon"><i class="fas fa-star"></i></div><div><div class="stat-value">${cInt}</div><div class="stat-label">Interessados</div></div></div>
+        <div class="stat-card s-pend"> <div class="stat-icon"><i class="fas fa-clock"></i></div><div><div class="stat-value">${cPend}</div><div class="stat-label">Pendentes</div></div></div>
+    `;
+
+    // Pill counts
+    const pillMap = { ALL: total, SIM: cSIM, MENSAGEM: cMsg, INTERESSADO: cInt, PENDENTE: cPend, 'NÃO': db.filter(p=>p.contactado==='NÃO').length };
+    const pillLabels = { ALL:'Todos', SIM:'✅ Contactado', MENSAGEM:'📧 Mensagem', INTERESSADO:'⭐ Interessado', PENDENTE:'⏰ Pendente', 'NÃO':'❌ Não' };
+    document.querySelectorAll('.pill').forEach(el => {
+        const f = el.dataset.f;
+        el.textContent = `${pillLabels[f]} (${pillMap[f] ?? 0})`;
+    });
+
+    // Table info
+    document.getElementById('tInfo').textContent =
+        filteredData.length === total ? `${total} registo(s)` : `${filteredData.length} de ${total} registo(s)`;
+    const si = document.getElementById('selInfo');
+    si.style.display = selectedIds.size > 0 ? 'inline' : 'none';
+    si.textContent = selectedIds.size > 0 ? `${selectedIds.size} selecionado(s)` : '';
+
+    if (total === 0) {
+        document.getElementById('tBody').innerHTML = `<tr><td colspan="10"><div class="empty"><i class="fas fa-building"></i><h3>Sem registos</h3><p>Importe um ficheiro Excel ou clique em <strong>NOVO</strong>.</p></div></td></tr>`;
+        document.getElementById('pager').innerHTML = '';
+        document.getElementById('chkAll').checked = false;
+        return;
+    }
+
+    if (filteredData.length === 0) {
+        document.getElementById('tBody').innerHTML = `<tr><td colspan="10"><div class="empty"><i class="fas fa-search"></i><h3>Sem resultados</h3><p>Tente ajustar a pesquisa ou os filtros.</p></div></td></tr>`;
+        document.getElementById('pager').innerHTML = '';
+        return;
+    }
+
+    // Pagination
+    const totalPages = Math.ceil(filteredData.length / PAGE_SIZE);
+    if (currentPage > totalPages) currentPage = totalPages;
+    const start = (currentPage - 1) * PAGE_SIZE;
+    const pageData = filteredData.slice(start, start + PAGE_SIZE);
+
+    document.getElementById('tBody').innerHTML = pageData.map(p => `
+        <tr class="${rowClass(p.contactado)}">
+            <td><input type="checkbox" ${selectedIds.has(p.id)?'checked':''} onchange="toggleRow('${p.id}')"></td>
+            <td><strong title="${esc(p.nome)}">${trunc(esc(p.nome||'N/D'),28)}</strong></td>
+            <td style="color:#777;font-size:12px" title="${esc(p.morada)}">${trunc(esc(p.morada||''),30)||'—'}</td>
+            <td class="price">${fmtPrice(p.preco)}</td>
+            <td>${p.contato ? `<a href="tel:${p.contato.replace(/\s/g,'')}" title="Ligar">${esc(p.contato)}</a>` : '—'}</td>
+            <td><span class="tipo-tag">${esc(p.tipologia||'N/D')}</span></td>
+            <td style="font-size:11px;color:#999">${p.dataEntrada||'—'}</td>
+            <td>
+                <select class="status-sel" onchange="updateStatus('${p.id}',this.value)">
+                    <option value="NÃO"         ${p.contactado==='NÃO'?'selected':''}>❌ NÃO</option>
+                    <option value="PENDENTE"     ${p.contactado==='PENDENTE'?'selected':''}>⏰ PENDENTE</option>
+                    <option value="MENSAGEM"     ${p.contactado==='MENSAGEM'?'selected':''}>📧 MENSAGEM</option>
+                    <option value="SIM"          ${p.contactado==='SIM'?'selected':''}>✅ SIM</option>
+                    <option value="INTERESSADO"  ${p.contactado==='INTERESSADO'?'selected':''}>⭐ INTERESSADO</option>
+                </select>
+            </td>
+            <td>${p.link ? `<a href="${p.link}" target="_blank" title="${esc(p.link)}"><i class="fas fa-external-link-alt"></i> Link</a>` : '—'}</td>
+            <td>
+                <div class="row-actions">
+                    <button class="row-btn" style="background:var(--p)"   onclick="viewItem('${p.id}')"   title="Ver"><i class="fas fa-eye"></i></button>
+                    <button class="row-btn" style="background:#f39c12"    onclick="editItem('${p.id}')"   title="Editar"><i class="fas fa-pen"></i></button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+
+    renderPager(totalPages);
+    document.getElementById('chkAll').checked = pageData.length > 0 && pageData.every(p => selectedIds.has(p.id));
+}
+
+function renderPager(total) {
+    if (total <= 1) { document.getElementById('pager').innerHTML = ''; return; }
+    let html = `<button class="pg-btn" onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}><i class="fas fa-chevron-left"></i></button>`;
+    const r = [];
+    for (let i = 1; i <= total; i++) {
+        if (i===1 || i===total || (i>=currentPage-2 && i<=currentPage+2)) r.push(i);
+        else if (r[r.length-1] !== '…') r.push('…');
+    }
+    r.forEach(p => {
+        if (p === '…') html += `<span style="padding:5px 3px;color:#bbb">…</span>`;
+        else html += `<button class="pg-btn ${p===currentPage?'active':''}" onclick="goPage(${p})">${p}</button>`;
+    });
+    html += `<button class="pg-btn" onclick="goPage(${currentPage+1})" ${currentPage===total?'disabled':''}><i class="fas fa-chevron-right"></i></button>`;
+    document.getElementById('pager').innerHTML = html;
+}
+
+function goPage(p) {
+    const t = Math.ceil(filteredData.length / PAGE_SIZE);
+    if (p < 1 || p > t) return;
+    currentPage = p;
+    render();
+    document.querySelector('.table-scroll').scrollTop = 0;
+}
+
+// ═══════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════
+function trunc(s, n) { return s.length > n ? s.substring(0,n)+'…' : s; }
+
+function esc(s) {
+    if (!s) return '';
+    return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function fmtPrice(v) {
+    if (!v && v !== 0) return '—';
+    const n = parseFloat(String(v).replace(/[^\d,.-]/g,'').replace(',','.'));
+    return isNaN(n) ? String(v) : n.toLocaleString('pt-PT') + ' €';
+}
+
+function fmtDate(v) {
+    if (!v) return '';
+    if (typeof v === 'number') return new Date((v-25569)*86400000).toLocaleDateString('pt-PT');
+    const m = String(v).match(/^(\d{1,2})[,\.\/](\d{1,2})[,\.\/](\d{2,4})$/);
+    if (m) return `${m[1].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[3].length===2?'20'+m[3]:m[3]}`;
+    return String(v);
+}
+
+// ═══════════════════════════════════════════
+//  MODAL HELPERS
+// ═══════════════════════════════════════════
+function bgClose(e, id) { if (e.target.id === id) closeModal(id); }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
+});
+
+// ═══════════════════════════════════════════
+//  SELECTION
+// ═══════════════════════════════════════════
+function toggleRow(id) {
+    selectedIds.has(id) ? selectedIds.delete(id) : selectedIds.add(id);
+    render();
+}
+function toggleAll(el) {
+    const page = filteredData.slice((currentPage-1)*PAGE_SIZE, currentPage*PAGE_SIZE);
+    page.forEach(p => el.checked ? selectedIds.add(p.id) : selectedIds.delete(p.id));
+    render();
+}
+function updateStatus(id, v) {
+    const it = db.find(x => x.id===id);
+    if (it) { it.contactado = v; save(); applyFilters(); }
+}
+
+// ═══════════════════════════════════════════
+//  DELETE / CLEAR
+// ═══════════════════════════════════════════
+function deleteSelected() {
+    if (!selectedIds.size) { toast('Selecione pelo menos um registo!', 'warning'); return; }
+    if (!confirm(`Apagar ${selectedIds.size} registo(s)?`)) return;
+    db = db.filter(p => !selectedIds.has(p.id));
+    selectedIds.clear(); save(); applyFilters();
+    toast('Registo(s) apagado(s).', 'info');
+}
+function clearAll() {
+    if (!confirm('⚠️ Apagar TODOS os registos?')) return;
+    db = []; selectedIds.clear(); save(); applyFilters();
+    toast('Todos os registos foram apagados.', 'warning');
+}
+
+// ═══════════════════════════════════════════
+//  EXPORT
+// ═══════════════════════════════════════════
+function exportExcel() {
+    const items = selectedIds.size > 0 ? db.filter(p => selectedIds.has(p.id)) : filteredData;
+    if (!items.length) { toast('Sem registos para exportar!', 'warning'); return; }
+    const data = items.map(p => ({
+        NOME: p.nome, MORADA: p.morada, 'PREÇO': p.preco,
+        CONTATO: p.contato, TIPOLOGIA: p.tipologia,
+        'DATA DE ENTRADA': p.dataEntrada, LINK: p.link,
+        CONTACTADO: p.contactado, 'OBSERVAÇÕES': p.observacoes
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'FSBOS_CRM');
+    XLSX.writeFile(wb, `FSBOS_CRM_${new Date().toISOString().slice(0,10)}.xlsx`);
+    toast(`${items.length} registo(s) exportado(s)!`, 'success');
+}
+
+// ═══════════════════════════════════════════
+//  IMPORT
+// ═══════════════════════════════════════════
+document.getElementById('fileInput').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = evt => {
+        try {
+            const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+            if (!rows || rows.length < 2) { toast('Ficheiro sem dados!', 'error'); return; }
+
+            let hRow = -1, headers = [];
+            for (let i = 0; i < Math.min(rows.length, 20); i++) {
+                if (rows[i] && rows[i].some(c => String(c||'').toUpperCase().trim() === 'NOME')) {
+                    hRow = i; headers = rows[i]; break;
+                }
+            }
+            if (hRow === -1) { toast('Cabeçalho "NOME" não encontrado!', 'error'); return; }
+
+            const ci = {};
+            headers.forEach((col, idx) => {
+                const c = String(col||'').toUpperCase().trim();
+                if (c === 'NOME') ci.nome = idx;
+                else if (c === 'MORADA') ci.morada = idx;
+                else if (c.startsWith('PRE') || c.includes('PREÇO')) ci.preco = idx;
+                else if (c === 'CONTATO' || c === 'CONTACTO' || c === 'TELEFONE') ci.contato = idx;
+                else if (c === 'TIPOLOGIA') ci.tipologia = idx;
+                else if (c.includes('DATA')) ci.dataEntrada = idx;
+                else if (c === 'LINK' || c === 'URL') ci.link = idx;
+                else if (c === 'CONTACTADO') ci.contactado = idx;
+                else if (c.includes('OBSERVA')) ci.observacoes = idx;
+            });
+
+            let imported = 0;
+            for (let i = hRow + 1; i < rows.length; i++) {
+                const row = rows[i];
+                if (!row?.length) continue;
+                const nome = String(row[ci.nome]||'').trim();
+                if (!nome) continue;
+
+                // Tipologia fallback
+                let tipo = ci.tipologia !== undefined ? String(row[ci.tipologia]||'').trim() : '';
+                if (!tipo) {
+                    for (let j = 0; j < row.length; j++) {
+                        if (/T[1-6]|Moradia|Apartamento|Ap\b/i.test(String(row[j]||''))) { tipo = String(row[j]).trim(); break; }
+                    }
+                }
+
+                // Date fallback
+                let dataEnt = ci.dataEntrada !== undefined ? fmtDate(row[ci.dataEntrada]) : '';
+                if (!dataEnt) {
+                    for (let j = 0; j < row.length; j++) {
+                        if (/\d{1,2}[,\/\.]\d{1,2}[,\/\.]\d{2,4}/.test(String(row[j]||''))) { dataEnt = fmtDate(String(row[j])); break; }
+                    }
+                }
+
+                db.push({
+                    id: uid(), nome,
+                    morada:      ci.morada      !== undefined ? String(row[ci.morada]||'').trim()      : '',
+                    preco:       ci.preco        !== undefined ? row[ci.preco] || ''                    : '',
+                    contato:     ci.contato      !== undefined ? String(row[ci.contato]||'').trim()     : '',
+                    tipologia:   tipo || 'N/D',
+                    dataEntrada: dataEnt || new Date().toLocaleDateString('pt-PT'),
+                    link:        ci.link         !== undefined ? String(row[ci.link]||'')               : '',
+                    contactado:  normStatus(ci.contactado !== undefined ? row[ci.contactado] : 'NÃO'),
+                    observacoes: ci.observacoes  !== undefined ? String(row[ci.observacoes]||'').trim() : ''
+                });
+                imported++;
+            }
+
+            save(); applyFilters();
+            toast(`✅ ${imported} registo(s) importado(s)!`, 'success');
+            e.target.value = '';
+        } catch(err) {
+            console.error(err);
+            toast(`Erro ao importar: ${err.message}`, 'error');
+        }
+    };
+    reader.readAsArrayBuffer(file);
+});
+
+// ═══════════════════════════════════════════
+//  ADD
+// ═══════════════════════════════════════════
+function showAddModal() {
+    ['nNome','nMorada','nPreco','nContato','nTipo','nLink','nObs'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('nData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('nStatus').value = 'NÃO';
+    document.getElementById('addModal').style.display = 'flex';
+    setTimeout(() => document.getElementById('nNome').focus(), 80);
+}
+
+function addNewCliente() {
+    const nome = document.getElementById('nNome').value.trim();
+    if (!nome) { toast('Preencha o campo NOME!', 'warning'); document.getElementById('nNome').focus(); return; }
+    db.push({
+        id: uid(), nome,
+        morada:      document.getElementById('nMorada').value.trim(),
+        preco:       document.getElementById('nPreco').value.trim(),
+        contato:     document.getElementById('nContato').value.trim(),
+        tipologia:   document.getElementById('nTipo').value.trim() || 'N/D',
+        dataEntrada: document.getElementById('nData').value || new Date().toLocaleDateString('pt-PT'),
+        link:        document.getElementById('nLink').value.trim(),
+        contactado:  document.getElementById('nStatus').value,
+        observacoes: document.getElementById('nObs').value.trim()
+    });
+    save(); applyFilters(); closeModal('addModal');
+    toast(`"${nome}" adicionado com sucesso!`, 'success');
+}
+
+// ═══════════════════════════════════════════
+//  EDIT
+// ═══════════════════════════════════════════
+let editId = null;
+
+function editItem(id) {
+    const p = db.find(x => x.id===id);
+    if (!p) return;
+    editId = id;
+    document.getElementById('mBody').innerHTML = `
+        <div class="modal-header">
+            <h2><i class="fas fa-edit"></i> Editar: ${esc(p.nome)}</h2>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="closeModal('modal')"><i class="fas fa-times"></i> Cancelar</button>
+                <button class="btn btn-save"   onclick="saveEdit()"><i class="fas fa-save"></i> Guardar</button>
+            </div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Nome / Entidade *</label><input type="text" id="eNome" class="req" value="${esc(p.nome)}"></div>
+            <div class="fg"><label>Morada</label><input type="text" id="eMorada" value="${esc(p.morada||'')}"></div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Preço (€)</label><input type="text" id="ePreco" value="${esc(p.preco||'')}"></div>
+            <div class="fg"><label>Contato</label><input type="text" id="eContato" value="${esc(p.contato||'')}"></div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Tipologia</label><input type="text" id="eTipo" value="${esc(p.tipologia||'')}"></div>
+            <div class="fg"><label>Data de Entrada</label><input type="text" id="eData" value="${p.dataEntrada||''}" placeholder="DD/MM/AAAA"></div>
+        </div>
+        <div class="form-2">
+            <div class="fg"><label>Link</label><input type="text" id="eLink" value="${esc(p.link||'')}"></div>
+            <div class="fg"><label>Status</label>
+                <select id="eStatus">
+                    <option value="NÃO"         ${p.contactado==='NÃO'?'selected':''}>❌ NÃO</option>
+                    <option value="PENDENTE"     ${p.contactado==='PENDENTE'?'selected':''}>⏰ PENDENTE</option>
+                    <option value="MENSAGEM"     ${p.contactado==='MENSAGEM'?'selected':''}>📧 MENSAGEM</option>
+                    <option value="SIM"          ${p.contactado==='SIM'?'selected':''}>✅ SIM</option>
+                    <option value="INTERESSADO"  ${p.contactado==='INTERESSADO'?'selected':''}>⭐ INTERESSADO</option>
+                </select>
+            </div>
+        </div>
+        <div class="fg"><label>Observações</label><textarea id="eObs" rows="4">${esc(p.observacoes||'')}</textarea></div>
+    `;
+    document.getElementById('modal').style.display = 'flex';
+}
+
+function saveEdit() {
+    const p = db.find(x => x.id===editId);
+    if (!p) return;
+    const nome = document.getElementById('eNome').value.trim();
+    if (!nome) { toast('O campo NOME é obrigatório!', 'warning'); return; }
+    p.nome        = nome;
+    p.morada      = document.getElementById('eMorada').value.trim();
+    p.preco       = document.getElementById('ePreco').value.trim();
+    p.contato     = document.getElementById('eContato').value.trim();
+    p.tipologia   = document.getElementById('eTipo').value.trim() || 'N/D';
+    p.dataEntrada = document.getElementById('eData').value.trim();
+    p.link        = document.getElementById('eLink').value.trim();
+    p.contactado  = document.getElementById('eStatus').value;
+    p.observacoes = document.getElementById('eObs').value.trim();
+    save(); applyFilters();
+    toast(`"${p.nome}" atualizado!`, 'success');
+    closeModal('modal');
+    editId = null;
+}
+
+// ═══════════════════════════════════════════
+//  VIEW
+// ═══════════════════════════════════════════
+function viewItem(id) {
+    const p = db.find(x => x.id===id);
+    if (!p) return;
+    document.getElementById('mBody').innerHTML = `
+        <div class="modal-header">
+            <h2><i class="fas fa-building"></i> ${esc(p.nome)}</h2>
+            <div class="modal-actions">
+                <button class="btn btn-orange" onclick="editItem('${p.id}')"><i class="fas fa-pen"></i> Editar</button>
+                <button class="btn btn-cancel" onclick="closeModal('modal')"><i class="fas fa-times"></i> Fechar</button>
+            </div>
+        </div>
+
+        <div class="sec-title"><i class="fas fa-info-circle"></i> INFORMAÇÃO GERAL</div>
+        <div class="detail-grid">
+            <div class="detail-box"><span class="dlabel">🏢 Nome / Entidade</span><strong>${esc(p.nome)}</strong></div>
+            <div class="detail-box"><span class="dlabel">📍 Morada</span>${esc(p.morada)||'—'}</div>
+            <div class="detail-box"><span class="dlabel">💰 Preço</span><strong style="color:#2e7d32;font-size:1.15rem">${fmtPrice(p.preco)}</strong></div>
+            <div class="detail-box"><span class="dlabel">📞 Contato</span>${p.contato ? `<a href="tel:${p.contato.replace(/\s/g,'')}">${esc(p.contato)}</a>` : '—'}</div>
+            <div class="detail-box"><span class="dlabel">🏠 Tipologia</span><span class="tipo-tag">${esc(p.tipologia||'N/D')}</span></div>
+            <div class="detail-box"><span class="dlabel">📅 Data de Entrada</span>${p.dataEntrada||'—'}</div>
+            <div class="detail-box"><span class="dlabel">📊 Status</span>${badge(p.contactado)}</div>
+            <div class="detail-box"><span class="dlabel">🔗 Link</span>${p.link ? `<a href="${p.link}" target="_blank" style="word-break:break-all">${trunc(p.link,70)}</a>` : '—'}</div>
+        </div>
+
+        <div class="sec-title"><i class="fas fa-sticky-note"></i> OBSERVAÇÕES</div>
+        <textarea style="width:100%;border-radius:6px;border:1.5px solid #ddd;padding:10px;font-family:inherit;border-left:4px solid var(--a);min-height:80px;resize:vertical;font-size:13px"
+            placeholder="Adicione observações, histórico de contacto…"
+            oninput="db.find(x=>x.id==='${p.id}').observacoes=this.value; save()">${esc(p.observacoes||'')}</textarea>
+
+        <div class="sec-title"><i class="fas fa-bolt"></i> AÇÕES RÁPIDAS</div>
+        <div class="quick-btns">
+            <button class="btn" style="background:#f57c00" onclick="updateStatus('${p.id}','MENSAGEM'); viewItem('${p.id}')"><i class="fas fa-envelope"></i> Mensagem</button>
+            <button class="btn" style="background:#2e7d32" onclick="updateStatus('${p.id}','SIM'); viewItem('${p.id}')"><i class="fas fa-check"></i> Contactado</button>
+            <button class="btn" style="background:#1565c0" onclick="updateStatus('${p.id}','INTERESSADO'); viewItem('${p.id}')"><i class="fas fa-star"></i> Interessado</button>
+            <button class="btn" style="background:#9e9e9e" onclick="updateStatus('${p.id}','PENDENTE'); viewItem('${p.id}')"><i class="fas fa-clock"></i> Pendente</button>
+            <button class="btn" style="background:#c62828" onclick="updateStatus('${p.id}','NÃO'); viewItem('${p.id}')"><i class="fas fa-times"></i> Não Contactado</button>
+        </div>
+    `;
+    document.getElementById('modal').style.display = 'flex';
+}
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+window.onload = () => applyFilters();
+</script>
+</body>
+</html>
